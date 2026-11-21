@@ -83,9 +83,9 @@ static void app_main(void)
                 break;
             }
         }
-        /* Pick a random starting stage using splash timing + encoder detent states */
-        uint32_t ent = hal_ms() ^ (fm1_in.frames << 7) ^ fm1_in.notes;
-        for (uint8_t p = 0; p < 7u; p++) ent ^= ((uint32_t)fm1_in.enc_rest[p] << (p * 3u));
+        /* Pick a random starting stage using splash timing + encoder states */
+        uint32_t ent = hal_ms() ^ (hal_ms() << 11) ^ fm1_in.notes;
+        for (uint8_t p = 0; p < 7u; p++) ent ^= ((uint32_t)fm1_in.enc_last[p] << (p * 3u));
         engine_set_zone((uint8_t)(ent % NUM_ZONES));
         g_state.slide_frames = 0u;
     }
