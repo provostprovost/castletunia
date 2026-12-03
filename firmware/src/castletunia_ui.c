@@ -82,6 +82,57 @@ static int boss_atk_ripple_dx(int y)
     return (s * (int)(g_state.boss_atk_timer + 7u)) >> 5;
 }
 
+static uint16_t g_vhs_ui_seed = 0x5A3Cu;
+static uint8_t  g_prev_vhs_amt = 0u;
+
+static void apply_vhs_row(int ay, uint16_t *row, int w)
+{
+    uint8_t vhs_amt = g_state.settings.vhs_amt;
+    if (vhs_amt == 0u) return;
+
+    int band1 = (int)((g_boss_phase * 9u) % 228u);
+    int band2 = (int)((g_boss_phase * 19u + 73u) % 228u);
+    int snow_y = 240 - ((int)vhs_amt * 18) / 100;
+    int b1_h = 2 + ((int)vhs_amt * 6) / 100;
+    int b2_h = (vhs_amt >= 45u) ? (2 + ((int)vhs_amt * 4) / 100) : 0;
+    int jmag = 2 + ((int)vhs_amt * 6) / 100;
+    if (jmag >= w) jmag = w - 1;
+
+    if (vhs_amt >= 20u && (ay & 1)) {
+        for (int x = 0; x < w; x++) {
+            row[x] = (uint16_t)((row[x] >> 1) & 0x7BEFu);
+        }
+    }
+    if (ay >= snow_y) {
+        int shift = (int)((g_vhs_ui_seed ^ (uint32_t)ay) & 7u) - 4;
+        for (int x = 0; x < w; x++) {
+            g_vhs_ui_seed = (uint16_t)((g_vhs_ui_seed >> 1) ^ (-(g_vhs_ui_seed & 1u) & 0xB400u));
+            if ((g_vhs_ui_seed & 3u) == 0u) {
+                row[x] = (g_vhs_ui_seed & 4u) ? 0xFFFFu : 0x57FFu;
+            } else if ((g_vhs_ui_seed & 7u) == 1u) {
+                row[x] = 0xF9F9u;
+            } else {
+                int sx = x + shift;
+                if (sx >= 0 && sx < w) row[x] = row[sx];
+            }
+        }
+    }
+    if ((ay >= band1 && ay < band1 + b1_h) || (b2_h > 0 && ay >= band2 && ay < band2 + b2_h)) {
+        int jshift = ((ay & 2) ? jmag : -jmag);
+        uint16_t tmp[240];
+        for (int x = 0; x < w; x++) {
+            g_vhs_ui_seed = (uint16_t)((g_vhs_ui_seed >> 1) ^ (-(g_vhs_ui_seed & 1u) & 0xB400u));
+            int sx = x + jshift;
+            if (sx < 0) sx += w;
+            if (sx >= w) sx -= w;
+            if ((g_vhs_ui_seed & 3u) == 0u && vhs_amt >= 25u) tmp[x] = 0xF7FFu;
+            else if ((g_vhs_ui_seed & 15u) == 1u && vhs_amt >= 50u) tmp[x] = 0xF956u;
+            else tmp[x] = row[sx];
+        }
+        for (int x = 0; x < w; x++) row[x] = tmp[x];
+    }
+}
+
 static uint16_t apply_boss_atk_fx(uint16_t c, uint8_t z)
 {
     if (g_state.boss_atk_timer > 0u) {
@@ -164,6 +215,7 @@ static void render_battle_sprites(void)
                 }
                 g_sprite_buf[r * boss_lane_w + c] = bg;
             }
+            apply_vhs_row(sy_scr, &g_sprite_buf[r * boss_lane_w], boss_lane_w);
         }
         hal_lcd_blit_rect(boss_lane_x, (by_base - 4) + strip, boss_lane_w, 4, g_sprite_buf);
     }
@@ -234,6 +286,7 @@ static void render_battle_sprites(void)
                     }
                     g_sprite_buf[r * 78 + c] = bg;
                 }
+                apply_vhs_row(sy_scr, &g_sprite_buf[r * 78], 78);
             }
             hal_lcd_blit_rect(lane_x, lane_y + strip, 78, 4, g_sprite_buf);
         }
@@ -311,6 +364,7 @@ static void render_diorama_full(void)
             }
         }
 
+        apply_vhs_row(y, g_scanline, 240);
         hal_lcd_blit_rect(0, y, 240, 1, g_scanline);
     }
 }
@@ -345,8 +399,31 @@ static void render_hud_border(void)
                 g_scanline[x] = bg;
             }
         }
+        apply_vhs_row(y, g_scanline, 240);
         hal_lcd_blit_rect(0, y, 240, 1, g_scanline);
     }
+}
+
+static void render_hud_borders_only(void)
+{
+    uint16_t border = (g_state.spells.haste_active || g_state.gold_flash_timer > 0u) ? 0xFE60u : 0xFFFFu;
+    int snow_y = 240 - ((int)g_state.settings.vhs_amt * 18) / 100;
+    for (int y = 160; y < 240; y++) {
+        uint8_t is_edge_row = (y <= 161 || y == 177 || y >= 235 || y >= snow_y);
+        if (is_edge_row) {
+            uint16_t bg = hud_bg_color(y);
+            for (int x = 0; x < 240; x++) {
+                g_scanline[x] = (y <= 161 || y >= 238 || y == 177 || x <= 1 || x >= 238) ? border : bg;
+            }
+            apply_vhs_row(y, g_scanline, 240);
+            hal_lcd_blit_rect(0, y, 240, 1, g_scanline);
+        }
+    }
+}
+
+static void ui_text(int x, int y, int w, const char *txt, uint16_t fg, uint16_t bg, int align)
+{
+    hal_draw_text_vhs(x, y, w, txt, fg, bg, align, g_state.settings.vhs_amt, g_boss_phase);
 }
 
 static void render_header(void)
@@ -372,13 +449,13 @@ static void render_header(void)
     bpm_str[i++] = (char)('0' + (b % 10u));
     bpm_str[i++] = ' '; bpm_str[i++] = 'B'; bpm_str[i++] = 'P'; bpm_str[i++] = 'M'; bpm_str[i] = '\0';
 
-    hal_draw_text(6, 162, 82, z->name, 0xFFFFu, hud_bg_color(166), 0);
+    ui_text(6, 162, 82, z->name, 0xFFFFu, hud_bg_color(166), 0);
     if (g_state.stage_locked) {
         /* Clear turn text area and draw 9x9 gold padlock icon next to stage name */
         static const uint16_t LOCK_ROWS[9] = {
             0x07Cu, 0x0C6u, 0x082u, 0x082u, 0x1FFu, 0x1FFu, 0x1EFu, 0x1FFu, 0x1FFu
         };
-        hal_draw_text(89, 162, 32, "", 0xFFFFu, hud_bg_color(166), 0);
+        ui_text(89, 162, 32, "", 0xFFFFu, hud_bg_color(166), 0);
         for (int r = 0; r < 9; r++) {
             uint16_t bg = hud_bg_color(164 + r);
             for (int c = 0; c < 9; c++) {
@@ -386,6 +463,7 @@ static void render_header(void)
                 if (r == 6 && c == 4) col = 0x1084u;
                 g_sprite_buf[r * 9 + c] = col;
             }
+            apply_vhs_row(164 + r, &g_sprite_buf[r * 9], 9);
         }
         hal_lcd_blit_rect(90, 164, 9, 9, g_sprite_buf);
     } else {
@@ -399,10 +477,10 @@ static void render_header(void)
         if (tgt >= 10u) turn_str[ti++] = (char)('0' + (tgt / 10u));
         turn_str[ti++] = (char)('0' + (tgt % 10u));
         turn_str[ti] = '\0';
-        hal_draw_text(89, 162, 32, turn_str, 0x87F0u, hud_bg_color(166), 1);
+        ui_text(89, 162, 32, turn_str, 0x87F0u, hud_bg_color(166), 1);
     }
-    hal_draw_text(121, 162, 56, key_str, 0x5E7Fu, hud_bg_color(166), 1);
-    hal_draw_text(178, 162, 56, bpm_str, 0xFE60u, hud_bg_color(166), 2);
+    ui_text(121, 162, 56, key_str, 0x5E7Fu, hud_bg_color(166), 1);
+    ui_text(178, 162, 56, bpm_str, 0xFE60u, hud_bg_color(166), 2);
 }
 
 static void render_party_row(uint8_t s, int row_y)
@@ -421,6 +499,7 @@ static void render_party_row(uint8_t s, int row_y)
             }
             g_sprite_buf[j * 16 + i] = col;
         }
+        apply_vhs_row(row_y + j, &g_sprite_buf[j * 16], 16);
     }
     hal_lcd_blit_rect(6, row_y, 16, 14, g_sprite_buf);
 
@@ -431,7 +510,7 @@ static void render_party_row(uint8_t s, int row_y)
                     : ((st == STATUS_BERSERK) ? 0xF800u : 0xFFFFu)));
     uint16_t name_col = (st != STATUS_NONE || g_state.slots[s].frozen) ? st_col
                       : (g_state.next_slot == s ? 0xFE60u : 0xFFFFu);
-    hal_draw_text(24, row_y, 82, NAMES[s], name_col, hud_bg_color(row_y), 0);
+    ui_text(24, row_y, 82, NAMES[s], name_col, hud_bg_color(row_y), 0);
 
     /* Live 8-segment RPG Voice Activity Meter (pulses on note trigger) */
     uint8_t level = g_state.slots[s].anim_timer; /* 0..8 */
@@ -450,6 +529,7 @@ static void render_party_row(uint8_t s, int row_y)
             }
             g_sprite_buf[j * 64 + i] = c;
         }
+        apply_vhs_row(row_y + 4 + j, &g_sprite_buf[j * 64], 64);
     }
     hal_lcd_blit_rect(110, row_y + 4, 64, 6, g_sprite_buf);
 
@@ -477,13 +557,13 @@ static void render_party_row(uint8_t s, int row_y)
         badge[0]='R'; badge[1]='D'; badge[2]='Y'; badge[3]='\0';
         bcol = 0xAD55u;
     }
-    hal_draw_text(180, row_y, 54, badge, bcol, hud_bg_color(row_y), 2);
+    ui_text(180, row_y, 54, badge, bcol, hud_bg_color(row_y), 2);
 }
 
 static void render_ticker(void)
 {
     if (g_state.ticker_timer > 0u) {
-        hal_draw_text(8, 223, 224, g_state.ticker, 0xFFFFu, hud_bg_color(223), 0);
+        ui_text(8, 223, 224, g_state.ticker, 0xFFFFu, hud_bg_color(223), 0);
         return;
     }
     static const char *const DEG_ROMAN[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
@@ -505,7 +585,7 @@ static void render_ticker(void)
         buf[i++] = (char)('0' + (v % 10u));
     }
     buf[i] = '\0';
-    hal_draw_text(8, 223, 224, buf, 0x5E7Fu, hud_bg_color(223), 0);
+    ui_text(8, 223, 224, buf, 0x5E7Fu, hud_bg_color(223), 0);
 }
 
 void ui_render_splash(void)
@@ -516,9 +596,10 @@ void ui_render_splash(void)
             uint8_t ci = castletunia_assets.splash_data[row_off + (uint32_t)x];
             g_scanline[x] = castletunia_assets.splash_pal[ci];
         }
+        apply_vhs_row(y, g_scanline, 240);
         hal_lcd_blit_rect(0, y, 240, 1, g_scanline);
     }
-    hal_draw_text(8, 224, 224, "BRIAN PROVOST  v1.4.1", 0xFE60u, 0x0021u, 1);
+    hal_draw_text(8, 224, 224, "BRIAN PROVOST  v1.4.2", 0xFE60u, 0x0021u, 1);
 }
 
 void ui_init(void)
@@ -738,9 +819,24 @@ void ui_render(void)
         g_state.dirty_ticker = 1u;
     }
 
+    if (g_prev_vhs_amt != g_state.settings.vhs_amt) {
+        g_prev_vhs_amt = g_state.settings.vhs_amt;
+        g_state.dirty_diorama = 1u;
+        render_hud_border();
+        g_state.dirty_header = 1u;
+        g_state.dirty_party = 1u;
+        g_state.dirty_ticker = 1u;
+    } else if (g_state.settings.vhs_amt > 0u) {
+        render_hud_borders_only();
+        g_state.dirty_header = 1u;
+        g_state.dirty_party = 1u;
+        g_state.dirty_ticker = 1u;
+    }
+
     if (g_state.dirty_diorama || g_state.slide_frames > 0u || g_state.shake_timer > 0u ||
         g_state.toll_ring_timer > 0u || g_state.meteor_timer > 0u || g_state.boss_atk_timer > 0u ||
-        g_state.boss_defeat_timer > 0u) {
+        g_state.boss_defeat_timer > 0u || g_state.settings.vhs_amt > 0u) {
+        g_boss_phase++;
         render_diorama_full();
         if (g_state.slide_frames == 0u) {
             render_env_particles();

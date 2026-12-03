@@ -64,6 +64,12 @@ static inline void hal_draw_text(int x, int y, int w, const char *txt, uint16_t 
     (void)x; (void)y; (void)w; (void)txt; (void)fg; (void)bg; (void)align;
 }
 
+static inline void hal_draw_text_vhs(int x, int y, int w, const char *txt, uint16_t fg, uint16_t bg, int align,
+                                     uint8_t vhs_amt, uint32_t frame)
+{
+    (void)x; (void)y; (void)w; (void)txt; (void)fg; (void)bg; (void)align; (void)vhs_amt; (void)frame;
+}
+
 typedef struct {
     uint32_t notes;
     uint32_t buttons;
@@ -86,6 +92,12 @@ static inline uint32_t hal_input_edges(uint32_t *rel)
         mock_btn_rel = 0;
     }
     return p;
+}
+
+static inline int hal_midi_get(uint8_t *st, uint8_t *d1, uint8_t *d2)
+{
+    (void)st; (void)d1; (void)d2;
+    return 0;
 }
 
 static inline int32_t hal_enc_take(int enc)
@@ -175,6 +187,7 @@ static inline uint16_t hal_adc_master(void)
 
 static inline void hal_platform_poll(void) { platform_poll(); }
 static inline uint32_t hal_input_edges(uint32_t *rel) { return fm1_input_edges(rel); }
+static inline int hal_midi_get(uint8_t *st, uint8_t *d1, uint8_t *d2) { return midi_get(st, d1, d2); }
 static inline int32_t hal_enc_take(int enc) { return fm1_enc_take((uint32_t)enc); }
 static inline void hal_led_key(uint32_t id, int on) { fm1_led_key(id, on); }
 static inline void hal_led_glow(uint32_t id, int on) { fm1_led_key_glow(id, on); }
@@ -204,15 +217,53 @@ static inline void hal_lcd_blit_rect(int x, int y, int w, int h, const uint16_t 
     }
 }
 
-static inline void hal_draw_text(int x, int y, int w, const char *txt, uint16_t fg, uint16_t bg, int align)
+static inline void hal_draw_text_vhs(int x, int y, int w, const char *txt, uint16_t fg, uint16_t bg, int align,
+                                     uint8_t vhs_amt, uint32_t frame)
 {
     int32_t tw = text_w(&FONT_S, txt), tx = 0;
     if (align == 1) tx = (w - tw) / 2;
     else if (align == 2) tx = w - tw;
     cv_begin((uint32_t)w, FONT_S.h, bg);
     cv_text(tx, 0, &FONT_S, txt, fg);
+    if (vhs_amt > 0u) {
+        int snow_y = 240 - ((int)vhs_amt * 18) / 100;
+        int band1 = (int)((frame * 9u) % 228u);
+        int band2 = (int)((frame * 19u + 73u) % 228u);
+        int b1_h = 2 + ((int)vhs_amt * 6) / 100;
+        int b2_h = (vhs_amt >= 45u) ? (2 + ((int)vhs_amt * 4) / 100) : 0;
+        uint16_t seed = (uint16_t)(0x5A3Cu ^ (frame * 131u) ^ (uint32_t)y);
+        for (uint32_t r = 0; r < cv_h; r++) {
+            int ay = y + (int)r;
+            uint16_t *row = &cv_px[r * cv_w];
+            if (vhs_amt >= 20u && (ay & 1)) {
+                for (uint32_t cx = 0; cx < cv_w; cx++) {
+                    uint16_t c = swap16(row[cx]);
+                    row[cx] = swap16((uint16_t)((c >> 1) & 0x7BEFu));
+                }
+            }
+            if (ay >= snow_y) {
+                for (uint32_t cx = 0; cx < cv_w; cx++) {
+                    seed = (uint16_t)((seed >> 1) ^ (-(seed & 1u) & 0xB400u));
+                    if ((seed & 3u) == 0u) row[cx] = swap16((seed & 4u) ? 0xFFFFu : 0x57FFu);
+                    else if ((seed & 7u) == 1u) row[cx] = swap16(0xF9F9u);
+                }
+            }
+            if ((ay >= band1 && ay < band1 + b1_h) || (b2_h > 0 && ay >= band2 && ay < band2 + b2_h)) {
+                for (uint32_t cx = 0; cx < cv_w; cx++) {
+                    seed = (uint16_t)((seed >> 1) ^ (-(seed & 1u) & 0xB400u));
+                    if ((seed & 3u) == 0u && vhs_amt >= 25u) row[cx] = swap16(0xF7FFu);
+                    else if ((seed & 15u) == 1u && vhs_amt >= 50u) row[cx] = swap16(0xF956u);
+                }
+            }
+        }
+    }
     cv_blit((uint32_t)x, (uint32_t)y);
     lcd_sync();
+}
+
+static inline void hal_draw_text(int x, int y, int w, const char *txt, uint16_t fg, uint16_t bg, int align)
+{
+    hal_draw_text_vhs(x, y, w, txt, fg, bg, align, 0u, 0u);
 }
 
 #endif /* STANDALONE_TEST */

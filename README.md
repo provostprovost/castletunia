@@ -78,11 +78,22 @@ Turn your **M-VAVE FM-1** into a living 16-bit RPG boss battle where every music
 | **`SEQ`** | **Stage Environment / Weather (2 Measures):** Triggers a 25% stage-wide tint, 18 full-screen weather particles, and stage-specific musical FX (**Grave Mist**, **Ale Bubbles**, **Snowfall**, **Sandstorm**, **Fireflies**, **Crimson Rain**, **Confetti**, **Starfall**, **Embers**). Automatically clears after **2 full measures** (or press `SEQ` again / change stage to clear early). |
 | **`GLO` (Tap)** | **Provoke Boss:** Rings the Stage Boss bell and immediately launches the Boss's **3-beat drum-roll buildup & Counter-Attack** (`> BOSS PROVOKED!`). |
 | **`FX` / `SEL` / `ENV`** | **Cycle RPG Status** on Fighter / Cleric / Sorceress: `Clear` → **`SLW`** (turns into a **Sloth**, 2× length across 2 bars + chord-fit) → **`PSN`** (`vii` tension & decay) → **`BSK`** (octave/5th slashes, `125%` vel) → **`FRZ`** (mute & turn-skip). Flashes for **1 s** before audio kicks in so you can skip past states cleanly. |
-| **`HOME`** | Skip to the next unfrozen Party member without starting playback. |
+| **`HOME`** | **Tap:** Skip to the next unfrozen Party member. **Hold + Any Knob:** Dial **VHS Hiss / CRT Tape Wear** (`0%–100%` LP dulling, tape hiss, `~2.3 Hz` wow, micro-dropouts, plus full-screen CRT scanlines, roving tear bars & bottom snow). |
 | **`REC` (Tap / Hold)** | **Tap:** Cancel recording or clear current character (`RDY`). **Hold 600 ms:** Clear all unfrozen characters. |
 | **`PLAY/STOP`** | Pause / Resume all audio (chords, drums, and loops). While paused, playing a phrase automatically resumes on commit. |
 | **`SAVE`** | **Stage Lock (`ON/OFF`):** Locks the current realm to prevent auto-advancing on Boss Defeat (`SAVE` LED lights solid + gold padlock icon in header). |
 | **`OCT-` / `OCT+`** | Shift Root Key down or up (`C`–`B`). |
+
+### M-VAVE Chocolate Foot Controller (USB + TRS MIDI)
+
+Connect an **M-VAVE Chocolate** (factory `PC 0–3` or `CC 80–83` ≥ 64, plus MIDI `0xFA`/`0xFC` transport) via USB-MIDI or the TRS MIDI jack:
+
+| Footswitch | Action |
+|---|---|
+| **`A`** (`PC 0` / `CC 80`) | Start / Stop (`PLAY/STOP`) |
+| **`B`** (`PC 1` / `CC 81`) | Provoke Boss (`GLO` tap) |
+| **`C`** (`PC 2` / `CC 82`) | Previous Stage (`SELECT -1`) |
+| **`D`** (`PC 3` / `CC 83`) | Next Stage (`SELECT +1`) |
 
 ---
 

@@ -124,8 +124,10 @@ static uint16_t g_comb_idx[4];
 static uint16_t g_ap_idx[2];
 static int32_t  g_comb_lp[4];
 
-/* Post-EQ ~120 Hz DC/HPF */
+/* Post-EQ ~120 Hz DC/HPF + Pillow Traxxx VHS Tape Wear */
 static int32_t  g_hp_l = 0, g_hp_r = 0;
+static int32_t  g_vhs_lp_l = 0, g_vhs_lp_r = 0;
+static uint32_t g_vhs_phase = 0u;
 
 void dsp_init(void)
 {
@@ -139,6 +141,9 @@ void dsp_init(void)
     g_lfsr = 0xACE1u;
     g_hp_l = 0;
     g_hp_r = 0;
+    g_vhs_lp_l = 0;
+    g_vhs_lp_r = 0;
+    g_vhs_phase = 0u;
     for (uint32_t i = 0; i < 4u; i++) { g_comb_idx[i] = 0u; g_comb_lp[i] = 0; }
     for (uint32_t i = 0; i < 2u; i++) g_ap_idx[i] = 0u;
     for (uint32_t i = 0; i < COMB0_LEN; i++) g_comb0[i] = 0;
@@ -631,6 +636,20 @@ void dsp_render_sample(int32_t *out_l, int32_t *out_r)
     }
     int32_t mix_l = dry_l + q15_mul(ap_l, (int32_t)rev_mix);
     int32_t mix_r = dry_r + q15_mul(ap_r, (int32_t)rev_mix);
+
+    /* 4b. Adjustable Worn-VHS Audio (0..100%: LP dulling + hiss + micro-dropouts, Pillow Traxxx style) */
+    g_vhs_phase += 220000u; /* ~2.3 Hz tape wow */
+    uint8_t vhs_amt = g_state.settings.vhs_amt;
+    if (vhs_amt > 0u) {
+        int32_t lp_coeff = 24000 - ((int32_t)vhs_amt * 180); /* 24000 (clean) -> 6000 (muffled) */
+        g_vhs_lp_l += ((mix_l - g_vhs_lp_l) * lp_coeff) >> 15;
+        g_vhs_lp_r += ((mix_r - g_vhs_lp_r) * lp_coeff) >> 15;
+        int32_t hiss = g_state.playing ? (((lfsr_noise_q15() >> 4) * (int32_t)vhs_amt) / 100) : 0;
+        int32_t drop = (vhs_amt >= 40u && (g_vhs_phase >> 26) == 7u && (g_lfsr & 7u) == 0u)
+                       ? (32767 - (int32_t)vhs_amt * 200) : 32767;
+        mix_l = ((g_vhs_lp_l * drop) >> 15) + hiss;
+        mix_r = ((g_vhs_lp_r * drop) >> 15) + hiss;
+    }
 
     /* 5. ~45 Hz DC/HPF (Q8 sub-LSB precision so it decays cleanly to 0) + Q15 Soft-Clipper */
     g_hp_l += ((mix_l << 8) - g_hp_l) / 156;

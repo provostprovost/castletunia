@@ -98,6 +98,7 @@ typedef struct {
     uint8_t  mix_slots[NUM_PARTY_SLOTS]; /* 0..127 */
     uint8_t  mix_perc;                   /* 0..127 */
     uint8_t  reverb_override;            /* 0..127 (0 = use Zone default) */
+    uint8_t  vhs_amt;                    /* 0..100 (VHS hiss & tape wear) */
 } CastletuniaSettings;
 
 typedef struct {
@@ -115,6 +116,7 @@ typedef struct {
     uint8_t  mix_slots[NUM_PARTY_SLOTS]; /* 0..127 */
     uint8_t  mix_perc;                   /* 0..127 */
     uint8_t  reverb_override;            /* 0..127 */
+    uint8_t  vhs_amt;                    /* 0..100 */
     SeedSlot saved_slots[NUM_PARTY_SLOTS];
 } CastletuniaSaveBlob;
 

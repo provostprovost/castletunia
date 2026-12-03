@@ -865,6 +865,24 @@ void engine_adjust_macro(uint8_t enc_id, int32_t delta, uint8_t glo_held)
     }
 }
 
+void engine_adjust_vhs(int32_t delta)
+{
+    if (delta == 0) return;
+    g_state.settings.vhs_amt = clamp_u8((int32_t)g_state.settings.vhs_amt + delta * 4, 0, 100);
+    format_pct_ticker("VHS HISS", g_state.settings.vhs_amt);
+}
+
+void engine_toggle_play(void)
+{
+    g_state.playing ^= 1u;
+    if (!g_state.playing) {
+        dsp_all_notes_off();
+        engine_set_ticker("> PAUSED");
+    } else {
+        engine_set_ticker("> PLAYING");
+    }
+}
+
 static int8_t g_step_deg[NUM_PARTY_SLOTS] = {-1, -1, -1};
 
 static void trigger_slot_step(uint8_t s, uint8_t step)

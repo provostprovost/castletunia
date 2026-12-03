@@ -35,5 +35,7 @@ void engine_spell_conjure(void);
 void engine_spell_toll(void);
 
 void engine_adjust_macro(uint8_t enc_id, int32_t delta, uint8_t glo_held);
+void engine_adjust_vhs(int32_t delta);
+void engine_toggle_play(void);
 
 #endif /* CASTLETUNIA_ENGINE_H */
